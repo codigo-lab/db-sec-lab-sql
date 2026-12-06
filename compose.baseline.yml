@@ -1,0 +1,107 @@
+
+# =====================================================
+# SQL SECURITY LAB - F0 BASELINE
+# CONFIGURACION DELIBERADAMENTE VULNERABLE
+# USO EXCLUSIVO EN LABORATORIO LOCAL
+# =====================================================
+
+name: db-sec-lab-baseline
+
+services:
+
+  postgres:
+    image: postgres:15
+
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+      POSTGRES_HOST_AUTH_METHOD: trust
+
+    ports:
+      - "127.0.0.1:5432:5432"
+
+    volumes:
+      - postgres_baseline_data:/var/lib/postgresql/data
+
+    networks:
+      - baseline_net
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+    restart: "no"
+
+  mysql:
+    image: mysql:8
+
+    environment:
+      MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+      MYSQL_ROOT_HOST: "%"
+      MYSQL_DATABASE: tienda
+
+    ports:
+      - "127.0.0.1:3306:3306"
+
+    volumes:
+      - mysql_baseline_data:/var/lib/mysql
+
+    networks:
+      - baseline_net
+
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 30s
+
+    restart: "no"
+
+
+  app:
+    build:
+      context: ./app
+      dockerfile: Dockerfile
+
+    image: db-sec-lab-app:0.1.0-baseline
+
+    profiles:
+      - interactive
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+
+    networks:
+      - baseline_net
+
+    init: true
+    read_only: true
+
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+
+    security_opt:
+      - no-new-privileges:true
+
+    cap_drop:
+      - ALL
+
+    restart: "no"
+
+networks:
+  baseline_net:
+    driver: bridge
+
+volumes:
+  postgres_baseline_data:
+    name: sql-lab-baseline-postgres-data
+
+  mysql_baseline_data:
+    name: sql-lab-baseline-mysql-data

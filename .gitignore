@@ -1,0 +1,30 @@
+﻿# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Private keys and credentials
+*.key
+*.pem
+*.p12
+*.pfx
+*.secret
+
+# Database backups
+*.dump
+*.backup
+*.bak
+*.sql.gz
+
+# Python generated files
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Logs
+*.log
+
+# Operating system files
+Thumbs.db
+.DS_Store
