@@ -1,0 +1,73 @@
+
+# ============================================================
+# SQL SECURITY LAB
+# F3 - IMAGEN DE LA APLICACION SEGURA
+#
+# Python 3.11 sobre Debian Bookworm.
+# Instalacion controlada de dependencias.
+# Ejecucion con usuario sin privilegios administrativos.
+# ============================================================
+
+FROM python:3.11-slim-bookworm
+
+# ------------------------------------------------------------
+# 1. CONFIGURACION DEL ENTORNO PYTHON
+# ------------------------------------------------------------
+
+# Evita archivos .pyc y permite visualizar los registros
+# de ejecucion directamente en la salida del contenedor.
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+WORKDIR /app
+
+# ------------------------------------------------------------
+# 2. INSTALACION DE DEPENDENCIAS
+# ------------------------------------------------------------
+
+# Se utiliza un archivo de dependencias independiente
+# del entorno baseline.
+COPY requirements.secure.txt /tmp/requirements.txt
+
+RUN python -m pip install --no-cache-dir \
+        --requirement /tmp/requirements.txt \
+    && rm -f /tmp/requirements.txt
+
+# ------------------------------------------------------------
+# 3. CREACION DEL USUARIO DE EJECUCION
+# ------------------------------------------------------------
+
+# La aplicacion no necesita privilegios de administrador.
+RUN groupadd --system --gid 10001 app \
+    && useradd --system \
+        --uid 10001 \
+        --gid app \
+        --no-create-home \
+        --home-dir /nonexistent \
+        --shell /usr/sbin/nologin \
+        app
+
+# ------------------------------------------------------------
+# 4. COPIA CONTROLADA DEL CODIGO
+# ------------------------------------------------------------
+
+# Solo se incorpora la aplicacion segura.
+# No se copia el codigo vulnerable ni archivos de secretos.
+COPY --chown=10001:10001 seguro.py /app/seguro.py
+
+# ------------------------------------------------------------
+# 5. RESTRICCION DE PRIVILEGIOS
+# ------------------------------------------------------------
+
+USER 10001:10001
+
+# ------------------------------------------------------------
+# 6. PUNTO DE ENTRADA
+# ------------------------------------------------------------
+
+CMD ["python", "seguro.py"]
+
+# ============================================================
+# FIN DEL DOCKERFILE
+# ============================================================

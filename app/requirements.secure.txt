@@ -1,0 +1,14 @@
+
+# ============================================================
+# SQL SECURITY LAB
+# F3 - DEPENDENCIAS DE LA APLICACION SEGURA
+#
+# Versiones fijadas para mantener un entorno reproducible.
+# ============================================================
+
+# Adaptador de PostgreSQL para Python.
+psycopg2-binary==2.9.13
+
+# Adaptador MySQL con soporte RSA para autenticacion
+# caching_sha2_password.
+PyMySQL[rsa]==1.2.4

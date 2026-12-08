@@ -1,0 +1,210 @@
+
+# ============================================================
+# SQL SECURITY LAB
+# F3 - ENTORNO SEGURO Y BASTIONADO
+#
+# Despliegue independiente del entorno baseline.
+# PostgreSQL y MySQL utilizan redes y volúmenes separados.
+# Las credenciales se suministran mediante Docker Secrets.
+# ============================================================
+
+name: db-sec-lab-secure
+
+services:
+
+  # ----------------------------------------------------------
+  # PostgreSQL 15
+  # ----------------------------------------------------------
+  postgres:
+    image: postgres:15
+
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: postgres
+
+      # La contraseña administrativa se obtiene de un secreto.
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_admin
+
+      # SCRAM para conexiones TCP y autenticación local peer.
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=peer"
+
+    secrets:
+      - postgres_admin
+      - postgres_app
+
+    volumes:
+      # Volumen independiente del entorno vulnerable.
+      - postgres_secure_data:/var/lib/postgresql/data
+
+      # Inicialización de estructura y datos.
+      - ./init_postgres_secure.sql:/docker-entrypoint-initdb.d/10-schema.sql:ro
+
+      # Creación del usuario de aplicación y sus privilegios.
+      - ./init_postgres_secure.sh:/docker-entrypoint-initdb.d/20-app-user.sh:ro
+
+    networks:
+      - postgres_net
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          gosu postgres psql -U postgres -d postgres -tAc
+          "SELECT 1 WHERE EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'appuser')
+          AND to_regclass('public.usuarios') IS NOT NULL" | grep -q '^1$'
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+    restart: "no"
+
+  # ----------------------------------------------------------
+  # MySQL 8
+  # ----------------------------------------------------------
+  mysql:
+    image: mysql:8
+
+    environment:
+      MYSQL_DATABASE: tienda
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/mysql_root
+      MYSQL_ROOT_HOST: localhost
+
+      
+      # No se habilita acceso remoto de root ni contraseña vacía.
+
+    secrets:
+      - mysql_root
+      - mysql_app
+
+    volumes:
+      # Volumen independiente del entorno vulnerable.
+      - mysql_secure_data:/var/lib/mysql
+
+      # Inicialización de estructura y datos.
+      - ./init_mysql_secure.sql:/docker-entrypoint-initdb.d/10-schema.sql:ro
+
+      # Creación del usuario de aplicación y sus privilegios.
+      - ./init_mysql_secure.sh:/docker-entrypoint-initdb.d/20-app-user.sh:ro
+
+     
+
+    networks:
+      - mysql_net
+
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 30s
+
+    restart: "no"
+
+  # ----------------------------------------------------------
+  # Aplicación Python segura
+  # ----------------------------------------------------------
+  app:
+    build:
+      context: ./app
+      dockerfile: Dockerfile.secure
+
+    image: db-sec-lab-app:0.2.0-secure
+
+    profiles:
+      - interactive
+
+    command: ["python", "seguro.py"]
+
+    environment:
+      # Configuración de conexión PostgreSQL.
+      PG_HOST: postgres
+      PG_PORT: "5432"
+      PG_DATABASE: postgres
+      PG_USER: appuser
+      PG_PASSWORD_FILE: /run/secrets/postgres_app
+
+      # Configuración de conexión MySQL.
+      MYSQL_HOST: mysql
+      MYSQL_PORT: "3306"
+      MYSQL_DATABASE: tienda
+      MYSQL_USER: app
+      MYSQL_PASSWORD_FILE: /run/secrets/mysql_app
+
+    secrets:
+      # La aplicación solo recibe credenciales de aplicación.
+      - postgres_app
+      - mysql_app
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+
+    networks:
+      - postgres_net
+      - mysql_net
+
+    # Ejecución interactiva y aislamiento del contenedor.
+    init: true
+    stdin_open: true
+    tty: true
+    read_only: true
+
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+
+    security_opt:
+      - no-new-privileges:true
+
+    cap_drop:
+      - ALL
+
+    restart: "no"
+
+# ============================================================
+# REDES
+# ============================================================
+
+networks:
+
+  # Red exclusiva de PostgreSQL, sin acceso externo.
+  postgres_net:
+    driver: bridge
+    internal: true
+
+  # Red exclusiva de MySQL, sin acceso externo.
+  mysql_net:
+    driver: bridge
+    internal: true
+
+# ============================================================
+# VOLÚMENES PERSISTENTES
+# ============================================================
+
+volumes:
+
+  postgres_secure_data:
+    name: sql-lab-secure-postgres-data
+
+  mysql_secure_data:
+    name: sql-lab-secure-mysql-data
+
+# ============================================================
+# SECRETOS
+# ============================================================
+
+secrets:
+
+  postgres_admin:
+    file: ./secrets/postgres_admin.secret
+
+  postgres_app:
+    file: ./secrets/postgres_app.secret
+
+  mysql_root:
+    file: ./secrets/mysql_root.secret
+
+  mysql_app:
+    file: ./secrets/mysql_app.secret
