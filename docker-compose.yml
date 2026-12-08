@@ -18,6 +18,13 @@ services:
   postgres:
     image: postgres:15
 
+    command:
+      - "postgres"
+      - "-c"
+      - "log_connections=on"
+      - "-c"
+      - "log_disconnections=on"
+
     environment:
       POSTGRES_USER: postgres
       POSTGRES_DB: postgres
@@ -31,6 +38,7 @@ services:
     secrets:
       - postgres_admin
       - postgres_app
+      - postgres_crypto
 
     volumes:
       # Volumen independiente del entorno vulnerable.
@@ -64,6 +72,19 @@ services:
   # ----------------------------------------------------------
   mysql:
     image: mysql:8
+
+    command:
+
+       # Auditoría
+      - "--general-log=ON"
+      - "--slow-query-log=ON"
+      - "--long-query-time=1"
+
+       # TLS
+      - --ssl-ca=/var/lib/mysql/tls/server.crt
+      - --ssl-cert=/var/lib/mysql/tls/server.crt
+      - --ssl-key=/var/lib/mysql/tls/server.key
+      - --require_secure_transport=ON
 
     environment:
       MYSQL_DATABASE: tienda
@@ -202,6 +223,9 @@ secrets:
 
   postgres_app:
     file: ./secrets/postgres_app.secret
+
+  postgres_crypto:
+    file: ./secrets/postgres_crypto.secret
 
   mysql_root:
     file: ./secrets/mysql_root.secret

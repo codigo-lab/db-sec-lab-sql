@@ -9,6 +9,12 @@
 -- ============================================================
 
 -- ------------------------------------------------------------
+--  ACTIVACION DE LA EXTENSION CRIPTOGRAFICA
+-- ------------------------------------------------------------
+
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
+-- ------------------------------------------------------------
 -- 1. CREACION DE LA TABLA PRINCIPAL
 -- ------------------------------------------------------------
 
@@ -20,14 +26,21 @@ CREATE TABLE IF NOT EXISTS public.usuarios (
 );
 
 -- ------------------------------------------------------------
--- 2. INDICE PARA CONSULTAS POR NOMBRE
+-- 2. COLUMNA PARA ALMACENAMIENTO CIFRADO
+-- ------------------------------------------------------------
+
+ALTER TABLE public.usuarios
+ADD COLUMN IF NOT EXISTS email_enc BYTEA;
+
+-- ------------------------------------------------------------
+-- 3. INDICE PARA CONSULTAS POR NOMBRE
 -- ------------------------------------------------------------
 
 CREATE INDEX IF NOT EXISTS idx_usuarios_nombre
     ON public.usuarios (nombre);
 
 -- ------------------------------------------------------------
--- 3. CARGA DE DATOS INICIALES
+-- 4. CARGA DE DATOS INICIALES
 --
 -- Se utilizan datos ficticios para las pruebas del laboratorio.
 -- La restriccion UNIQUE de email evita registros duplicados.
