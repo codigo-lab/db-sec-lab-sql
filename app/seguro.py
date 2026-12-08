@@ -206,10 +206,11 @@ def select_users(cursor, engine):
 
     if engine == "postgres":
         query = (
-            "SELECT id, nombre, email "
-            "FROM public.usuarios "
-            "WHERE nombre = %s "
-            "ORDER BY id"
+        "SELECT id, nombre, "
+        "public.decrypt_email(email_enc) AS email "
+        "FROM public.usuarios "
+        "WHERE nombre = %s "
+        "ORDER BY id"
         )
     else:
         query = (
@@ -239,6 +240,7 @@ def select_users(cursor, engine):
 # 5. CONSULTA INSERT PARAMETRIZADA
 # ============================================================
 
+
 def insert_user(cursor, engine):
     """
     Inserta un usuario mediante parametros independientes.
@@ -256,8 +258,10 @@ def insert_user(cursor, engine):
 
     if engine == "postgres":
         query = (
-            "INSERT INTO public.usuarios (nombre, email) "
-            "VALUES (%s, %s)"
+            "INSERT INTO public.usuarios "
+            "(nombre, email_enc, email_lookup) "
+            "VALUES (%s, public.encrypt_email(%s), "
+            "public.email_lookup(%s))"
         )
     else:
         query = (
@@ -269,16 +273,20 @@ def insert_user(cursor, engine):
     print(query)
 
     # Los datos se envian separados de la sentencia SQL.
-    cursor.execute(query, (nombre, email))
+    if engine == "postgres":
+        cursor.execute(query, (nombre, email, email))
+    else:
+        cursor.execute(query, (nombre, email))
 
     inserted = cursor.rowcount
 
-    # Se recupera el registro utilizando su correo unico.
+    # Se recupera el registro mediante su identificador unico.
     if engine == "postgres":
         select_query = (
-            "SELECT id, nombre, email "
+            "SELECT id, nombre, "
+            "public.decrypt_email(email_enc) AS email "
             "FROM public.usuarios "
-            "WHERE email = %s"
+            "WHERE email_lookup = public.email_lookup(%s)"
         )
     else:
         select_query = (

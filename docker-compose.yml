@@ -24,6 +24,10 @@ services:
       - "log_connections=on"
       - "-c"
       - "log_disconnections=on"
+      - "-c"
+      - "log_statement=all"
+      - "-c"
+      - "log_parameter_max_length=1024"
 
     environment:
       POSTGRES_USER: postgres
