@@ -182,22 +182,29 @@ La configuración actual utiliza:
 
 |Archivo|Finalidad|
 |-|-|
-|`secrets/postgres\_admin.secret`|Credencial administrativa de PostgreSQL|
-|`secrets/postgres\_app.secret`|Credencial de la aplicación para PostgreSQL|
-|`secrets/postgres\_crypto.secret`|Secreto utilizado por las funciones de cifrado y HMAC de PostgreSQL|
-|`secrets/mysql\_root.secret`|Credencial administrativa de MySQL|
-|`secrets/mysql\_app.secret`|Credencial de la aplicación para MySQL|
+|`secrets/postgres_admin.secret`|Credencial administrativa de PostgreSQL|
+|`secrets/postgres_app.secret`|Credencial de la aplicación para PostgreSQL|
+|`secrets/postgres_crypto.secret`|Secreto utilizado por las funciones de cifrado y HMAC de PostgreSQL|
+|`secrets/mysql_root.secret`|Credencial administrativa de MySQL|
+|`secrets/mysql_app.secret`|Credencial de la aplicación para MySQL|
 
-Utiliza valores robustos y diferentes para cada secreto. Los siguientes ejemplos son marcadores de posición: sustitúyelos por valores generados localmente y no los subas al repositorio.
+Para un **laboratorio nuevo**, ejecuta este bloque desde la raíz del repositorio. Genera 32 bytes aleatorios independientes para cada secreto y los guarda como 64 caracteres hexadecimales ASCII sin salto de línea. Este es el formato que exige el inicializador de MySQL. Si recuperas un laboratorio con datos existentes, utiliza sus secretos originales.
 
 ```powershell
-New-Item -ItemType Directory -Force .\\secrets
-
-Set-Content -NoNewline -Encoding ascii .\\secrets\\postgres\_admin.secret "<CONTRASENA\_ADMIN\_POSTGRES>"
-Set-Content -NoNewline -Encoding ascii .\\secrets\\postgres\_app.secret "<CONTRASENA\_APP\_POSTGRES>"
-Set-Content -NoNewline -Encoding ascii .\\secrets\\postgres\_crypto.secret "<SECRETO\_CRIPTOGRAFICO\_ALEATORIO\_LARGO>"
-Set-Content -NoNewline -Encoding ascii .\\secrets\\mysql\_root.secret "<CONTRASENA\_ROOT\_MYSQL>"
-Set-Content -NoNewline -Encoding ascii .\\secrets\\mysql\_app.secret "<CONTRASENA\_APP\_MYSQL>"
+New-Item -ItemType Directory -Force ./secrets | Out-Null
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+try {
+    foreach ($name in 'postgres_admin', 'postgres_app', 'postgres_crypto', 'mysql_root', 'mysql_app') {
+        $path = "./secrets/$name.secret"
+        if (Test-Path -LiteralPath $path) { continue }
+        $bytes = New-Object byte[] 32
+        $rng.GetBytes($bytes)
+        $hex = [BitConverter]::ToString($bytes).Replace('-', '')
+        Set-Content -LiteralPath $path -Value $hex -Encoding ascii -NoNewline
+    }
+} finally {
+    $rng.Dispose()
+}
 ```
 
 Conserva una copia de respaldo protegida del secreto criptográfico de PostgreSQL. Si se pierde, los correos cifrados pueden quedar irrecuperables. Sustituirlo sin un procedimiento planificado de migración de claves también impedirá descifrar los valores existentes y generar las mismas huellas HMAC.
@@ -240,6 +247,42 @@ docker compose -f compose.baseline.yml down
 
 ### 2\. Iniciar el entorno Secure
 
+Las figuras 21 y 34 documentan la conexión y la inspección del certificado. El siguiente procedimiento permite crear un certificado equivalente en otra instalación. La nueva huella y las fechas serán propias de esa instalación.
+
+Si tu entorno ya tiene el certificado y la clave de la práctica, pasa directamente a la puesta en marcha. Para un clon limpio, crea primero el directorio de datos mediante el inicializador oficial de MySQL. Se usa un contenedor temporal sin acceso TCP para que el directorio esté inicializado antes de añadir la carpeta `tls`. El servicio definitivo utilizará ese mismo volumen.
+
+En PowerShell, con Docker en marcha y los secretos ya creados:
+
+```powershell
+$volumes = docker volume ls --format '{{.Name}}'
+if ($LASTEXITCODE -ne 0) { throw 'No se pudieron consultar los volúmenes.' }
+if ($volumes -contains 'sql-lab-secure-mysql-data') {
+    throw 'Ya existe el volumen MySQL del laboratorio. Conserva sus datos y revisa su configuración antes de continuar.'
+}
+docker compose run -d --no-deps --name sql-lab-tls-init mysql mysqld --skip-networking
+if ($LASTEXITCODE -ne 0) { throw 'No se pudo crear el contenedor temporal.' }
+```
+
+Consulta el registro y espera el mensaje de que ha terminado la inicialización (`MySQL init process done. Ready for start up.`). Si aparece un error, revísalo antes de continuar.
+
+```powershell
+docker logs sql-lab-tls-init
+```
+
+Genera la clave y el certificado dentro del volumen con la cuenta de sistema `mysql`. El certificado incluye la IP utilizada por el cliente en las capturas. Ejecuta este bloque una sola vez en el contenedor temporal recién inicializado.
+
+```powershell
+docker exec --user mysql sql-lab-tls-init mkdir /var/lib/mysql/tls
+if ($LASTEXITCODE -ne 0) { throw 'No se creó el directorio TLS.' }
+docker exec --user mysql sql-lab-tls-init openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 365 -subj /CN=localhost -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1' -keyout /var/lib/mysql/tls/server.key -out /var/lib/mysql/tls/server.crt
+if ($LASTEXITCODE -ne 0) { throw 'Falló la generación del certificado.' }
+docker exec --user mysql sql-lab-tls-init chmod 600 /var/lib/mysql/tls/server.key
+if ($LASTEXITCODE -ne 0) { throw 'Revisa los permisos de la clave privada.' }
+docker stop sql-lab-tls-init
+if ($LASTEXITCODE -ne 0) { throw 'Revisa el estado del contenedor temporal.' }
+docker rm sql-lab-tls-init
+```
+
 Después de crear los archivos de secretos locales, inicia los servicios de bases de datos del entorno seguro:
 
 ```powershell
@@ -250,6 +293,18 @@ Comprueba el estado de los servicios:
 
 ```powershell
 docker compose ps
+```
+
+Cuando MySQL esté listo, reproduce la prueba TLS de la memoria. El comando abre una sesión TCP dentro del contenedor. Introduce la contraseña de la cuenta `app` correspondiente a `secrets/mysql_app.secret` cuando el cliente la solicite.
+
+```powershell
+docker compose exec mysql mysql --protocol=TCP -h 127.0.0.1 -u app -p --ssl-mode=VERIFY_IDENTITY --ssl-ca=/var/lib/mysql/tls/server.crt -D tienda -e "SHOW SESSION STATUS WHERE Variable_name IN ('Ssl_version','Ssl_cipher');"
+```
+
+La figura 34 muestra `TLSv1.3` y `TLS_AES_128_GCM_SHA256`. En una instalación nueva, recoge los dos valores que devuelva tu sesión. Para inspeccionar el certificado público:
+
+```powershell
+docker compose exec mysql openssl x509 -in /var/lib/mysql/tls/server.crt -noout -subject -issuer -dates -fingerprint -sha256 -ext subjectAltName
 ```
 
 Ejecuta la aplicación interactiva segura:
