@@ -271,6 +271,84 @@ docker compose down
 
 \---
 
+## Automatización y gestión con Makefile
+
+El repositorio incluye un `Makefile` en su directorio raíz para centralizar la gestión de los entornos Baseline y Secure. Permite construir las imágenes de las aplicaciones, iniciar y detener los servicios, consultar su estado, comprobar la disponibilidad de las bases de datos y revisar sus registros.
+
+Para utilizarlo se necesita **GNU Make**, además de Docker Desktop y Docker Compose v2. Ejecuta los comandos desde la raíz del repositorio.
+
+### Ayuda y comprobaciones generales
+
+Consulta los comandos disponibles:
+
+```powershell
+make help
+```
+
+|Comando|Función|
+|-|-|
+|`make check-tools`|Comprueba que Docker y Docker Compose están disponibles.|
+|`make check-config`|Valida la configuración de los dos archivos Docker Compose.|
+|`make check`|Agrupa las comprobaciones de herramientas y configuraciones.|
+|`make status`|Muestra el estado de los servicios de ambos entornos.|
+
+### Gestión del entorno Secure (F3)
+
+|Comando|Función|
+|-|-|
+|`make secure-build`|Construye la imagen de la aplicación segura.|
+|`make secure-up`|Inicia PostgreSQL y MySQL del entorno Secure.|
+|`make secure-down`|Detiene los servicios del entorno Secure.|
+|`make secure-status`|Muestra el estado de sus servicios.|
+|`make secure-check`|Comprueba que PostgreSQL y MySQL responden.|
+|`make secure-logs`|Muestra los últimos 100 registros de las bases de datos.|
+|`make secure-logs-follow`|Sigue los registros en tiempo real.|
+|`make secure-app`|Construye, si es necesario, y ejecuta la aplicación segura en modo interactivo.|
+
+### Gestión del entorno Baseline (F0)
+
+|Comando|Función|
+|-|-|
+|`make baseline-build`|Construye la imagen de la aplicación vulnerable.|
+|`make baseline-up`|Inicia PostgreSQL y MySQL del entorno Baseline.|
+|`make baseline-down`|Detiene los servicios del entorno Baseline.|
+|`make baseline-status`|Muestra el estado de sus servicios.|
+|`make baseline-check`|Comprueba que PostgreSQL y MySQL responden.|
+|`make baseline-logs`|Muestra los últimos 100 registros de las bases de datos.|
+|`make baseline-logs-follow`|Sigue los registros en tiempo real.|
+|`make baseline-app`|Construye, si es necesario, y ejecuta la aplicación vulnerable en modo interactivo.|
+
+### Secuencia básica de uso
+
+Por ejemplo, para iniciar y utilizar el entorno Secure:
+
+```powershell
+make secure-up
+make secure-check
+make secure-app
+```
+
+Para detenerlo:
+
+```powershell
+make secure-down
+```
+
+En el entorno Baseline se utilizan los comandos equivalentes `baseline`:
+
+```powershell
+make baseline-up
+make baseline-check
+make baseline-app
+make baseline-down
+```
+
+Los comandos `secure-down` y `baseline-down` detienen los contenedores y eliminan las redes asociadas, pero no borran los volúmenes persistentes ni los datos de las bases de datos. No añadas opciones para eliminar volúmenes salvo que quieras borrar esos datos deliberadamente.
+
+**Alcance de las comprobaciones:** el Makefile automatiza tareas de gestión, validación de la configuración y comprobación de disponibilidad de los servicios. No realiza por sí mismo una auditoría integral de seguridad ni sustituye las pruebas técnicas documentadas en este README y en la memoria académica.
+
+---
+
 ## Inicialización de las bases de datos
 
 Los scripts de inicialización están diseñados para la primera configuración de las bases de datos.
