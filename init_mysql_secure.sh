@@ -7,6 +7,7 @@
 # SQL SECURITY LAB
 # F3 - INICIALIZACION SEGURA DE USUARIOS MYSQL
 #
+# Preparación e inicialización segura de MySQL
 # Crea la cuenta de aplicacion con privilegios minimos.
 # Las credenciales se obtienen mediante Docker Secrets.
 # ============================================================
