@@ -2,6 +2,7 @@
 -- SQL SECURITY LAB
 -- F0 - BASELINE MYSQL
 -- Datos ficticios para pruebas controladas
+-- Inicialización de la base de datos MySQL del entorno vulnerable
 -- =====================================================
 
 USE tienda;
