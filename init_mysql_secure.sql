@@ -3,6 +3,7 @@
 -- SQL SECURITY LAB
 -- F3 - INICIALIZACION SEGURA DE MYSQL
 --
+-- Configuración segura de la base de datos MySQL
 -- Creacion de la estructura de datos y carga inicial.
 -- La gestion de usuarios y privilegios se realiza
 -- mediante un script independiente.
