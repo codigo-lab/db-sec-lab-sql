@@ -1,6 +1,7 @@
 -- =====================================================
 -- SQL SECURITY LAB
 -- F0 - BASELINE POSTGRESQL
+-- Inicialización de PostgreSQL en el entorno vulnerable
 -- Datos ficticios para pruebas controladas
 -- =====================================================
 
