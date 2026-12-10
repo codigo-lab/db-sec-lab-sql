@@ -7,6 +7,7 @@
 # SQL SECURITY LAB
 # F5 - INICIALIZACION SEGURA DE USUARIOS POSTGRESQL
 #
+# Preparación e inicialización segura de PostgreSQL
 # Creacion o actualizacion de appuser.
 # Asignacion de privilegios minimos.
 # Gestion de credenciales mediante Docker Secrets.
