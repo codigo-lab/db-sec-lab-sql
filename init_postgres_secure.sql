@@ -2,6 +2,7 @@
 -- SQL SECURITY LAB
 -- F5 - INICIALIZACION POSTGRESQL CON CIFRADO
 --
+-- Inicialización segura de PostgreSQL y configuración del cifrado de correos
 -- Estructura segura y carga inicial de datos cifrados.
 -- El cifrado se realiza mediante pgcrypto.
 -- La clave se obtiene de Docker Secrets.
